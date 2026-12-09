@@ -13,3 +13,8 @@ ref = "main"
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
 ref = "main"
+
+[rz-pros]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/rz-pros"
+ref = "main"
