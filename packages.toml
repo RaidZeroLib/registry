@@ -1,0 +1,15 @@
+# Every package on https://prefix.dev/ryan4253/raidzerolib
+#
+# git:    URL of the git repository
+# recipe: folder with the recipe.yaml, relative to the repository
+# ref:    a branch to publish from, or "latest-tag" for the newest v* tag (which must match the package version)
+
+[v5-sysroot]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/v5-sysroot"
+ref = "main"
+
+[v5-gcc]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/v5-gcc"
+ref = "main"
