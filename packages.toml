@@ -18,3 +18,13 @@ ref = "main"
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/rz-pros"
 ref = "main"
+
+[rz-au]
+git = "https://github.com/RaidZeroLib/third-party.git"
+recipe = "packages/rz-au"
+ref = "main"
+
+[rz-corral]
+git = "https://github.com/RaidZeroLib/third-party.git"
+recipe = "packages/rz-corral"
+ref = "main"
