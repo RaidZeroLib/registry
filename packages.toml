@@ -14,6 +14,11 @@ git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
 ref = "main"
 
+[v5-cmake]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/v5-cmake"
+ref = "main"
+
 [rz-pros]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/rz-pros"
