@@ -6,6 +6,7 @@ platforms = ["linux-64"]
 [dependencies]
 python = ">=3.11"
 rattler-build = ">=0.81,<0.82"
+packaging = ">=23"
 
 [tasks]
 publish = "python publish.py"
