@@ -38,3 +38,13 @@ ref = "main"
 git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/rz-corral"
 ref = "main"
+
+[raidzerolib]
+git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
+recipe = "recipe"
+ref = "latest-tag"
+
+[raidzerolib-pros]
+git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
+recipe = "recipe"
+ref = "latest-tag"
