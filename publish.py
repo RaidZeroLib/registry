@@ -4,6 +4,7 @@ A repository may only publish the names registered to it, so it cannot replace a
 """
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -12,11 +13,14 @@ import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from packaging.version import Version
+
 CHANNEL = "ryan4253/raidzerolib"
-CHANNEL_URL = f"https://prefix.dev/{CHANNEL}"
+BETA_CHANNEL = "ryan4253/raidzerolib-beta"
 SUBDIRS = ["noarch", "linux-64"]
 CHECKOUTS = Path("checkouts")
 OUTPUT = Path("output")
+TAG = re.compile(r"v\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?")
 
 
 class PublishError(Exception):
@@ -47,9 +51,7 @@ def main() -> int:
     sources: dict[tuple[str, str], Source] = {}
     for name, entry in tomllib.loads(Path("packages.toml").read_text()).items():
         key = (entry["git"], entry["ref"])
-        if key not in sources:
-            sources[key] = Source(*key)
-        sources[key].recipes[name] = entry["recipe"]
+        sources.setdefault(key, Source(*key)).recipes[name] = entry["recipe"]
 
     for folder in (CHECKOUTS, OUTPUT):
         shutil.rmtree(folder, ignore_errors=True)
@@ -66,54 +68,71 @@ def main() -> int:
 
     if failed:
         print(f"failed: {', '.join(failed)}", file=sys.stderr)
+        return 1
+    return 0
 
-    return 1 if failed else 0
+
+def latest_tags(url: str) -> list[str]:
+    """Select the latest release and any newer prerelease, preserving the exact Git tag spelling."""
+    command = ["git", "ls-remote", "--tags", "--refs", url, "v*"]
+    lines = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
+    tags = [line.split("refs/tags/", 1)[1] for line in lines]
+    ordered = sorted(filter(TAG.fullmatch, tags), key=Version, reverse=True)
+    release = next((tag for tag in ordered if not Version(tag).is_prerelease), None)
+    selected = [release] if release else []
+    if ordered and ordered[0] != release:
+        selected.append(ordered[0])
+    return selected
 
 
 def publish(source: Source, upload: bool) -> None:
-    tag = latest_tag(source.git) if source.ref == "latest-tag" else None
-    if source.ref == "latest-tag" and tag is None:
-        print(f"{source.name} has no v* tag yet, nothing to publish")
-        return
-    ref = tag or source.ref
+    tagged = source.ref == "latest-tag"
+    refs = latest_tags(source.git) if tagged else [source.ref]
+    if not refs:
+        print(f"{source.name} has no supported version tag yet, nothing to publish")
 
-    checkout = CHECKOUTS / source.name
-    output = OUTPUT / source.name
-    subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", ref, source.git, checkout], check=True)
+    for ref in refs:
+        prerelease = tagged and Version(ref).is_prerelease
+        destinations = [BETA_CHANNEL] if tagged else []
+        if not prerelease:
+            destinations.append(CHANNEL)
+        print(f"{source.name} at {ref}, for {', '.join(destinations)}", flush=True)
+        checkout = CHECKOUTS / source.name / ref
+        output = OUTPUT / source.name / ref
+        subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", ref, source.git, checkout], check=True)
 
-    recipes = []
-    for name, recipe in source.recipes.items():
-        if (checkout / recipe / "recipe.yaml").exists():
-            recipes += ["--recipe", checkout / recipe]
-        else:
-            print(f"::warning::{source.name} has no {recipe}/recipe.yaml at {ref} yet, skipping {name}", flush=True)
-    
-    if recipes:
+        recipes = []
+        for recipe in dict.fromkeys(source.recipes.values()):
+            if (checkout / recipe / "recipe.yaml").exists():
+                recipes += ["--recipe", checkout / recipe]
+            else:
+                print(f"::warning::{source.name} has no {recipe}/recipe.yaml at {ref} yet, skipping", flush=True)
+
+        if not recipes:
+            continue
+
         command = ["rattler-build", "build", "--output-dir", output, "--skip-existing", "all", *recipes]
-        # The output folder holds the variants built now and the channel those skipped, so the solver needs both
-        subprocess.run([*command, "-c", CHANNEL_URL, "-c", "conda-forge", "--channel-priority", "disabled"], check=True)
-
-    packages = [package for subdir in SUBDIRS for package in sorted((output / subdir).glob("*.conda"))]
-    for package in packages:
-        name, version, _ = package.name.removesuffix(".conda").rsplit("-", 2)
-        if name not in source.recipes:
-            raise PublishError(f"built {name}, which is not registered to {source.name}")
-        if tag is not None and tag != f"v{version}":
-            raise PublishError(f"tag {tag} does not match {name} version {version}")
-
-    if not packages:
-        print("the channel has every package already")
-    elif upload:
-        command = ["rattler-build", "upload", "prefix", "--channel", CHANNEL, "--skip-existing", *packages]
+        if prerelease:
+            command.extend(["-c", f"https://prefix.dev/{BETA_CHANNEL}"])
+        command.extend(["-c", f"https://prefix.dev/{CHANNEL}", "-c", "conda-forge", "--channel-priority", "disabled"])
         subprocess.run(command, check=True)
-    else:
-        print("would upload:", *(package.name for package in packages))
 
+        packages = sorted(path for subdir in SUBDIRS for path in (output / subdir).glob("*.conda"))
+        for package in packages:
+            name, version, _ = package.name.removesuffix(".conda").rsplit("-", 2)
+            if name not in source.recipes:
+                raise PublishError(f"built {name}, which is not registered to {source.name}")
+            if tagged and ref != f"v{version}":
+                raise PublishError(f"tag {ref} does not match {name} version {version}")
 
-def latest_tag(url: str) -> str | None:
-    command = ["git", "ls-remote", "--tags", "--refs", "--sort=-version:refname", url, "v*"]
-    lines = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
-    return lines[0].split("refs/tags/", 1)[1] if lines else None
+        if not packages:
+            print("the channel has every package already")
+        elif upload:
+            for channel in destinations:
+                command = ["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *packages]
+                subprocess.run(command, check=True)
+        else:
+            print("would upload:", *(package.name for package in packages))
 
 
 if __name__ == "__main__":
