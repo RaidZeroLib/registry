@@ -39,14 +39,14 @@ git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-patch"
 ref = "main"
 
-[rz-pros]
+[pros]
 git = "https://github.com/RaidZeroLib/platform.git"
-recipe = "packages/rz-pros"
+recipe = "packages/pros"
 ref = "main"
 
 [v5-platform-mutex]
 git = "https://github.com/RaidZeroLib/platform.git"
-recipe = "packages/rz-pros"
+recipe = "packages/pros"
 ref = "main"
 
 [rz-au]
