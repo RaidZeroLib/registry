@@ -54,9 +54,9 @@ git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/rz-au"
 ref = "main"
 
-[rz-corral]
+[corral-v5]
 git = "https://github.com/RaidZeroLib/third-party.git"
-recipe = "packages/rz-corral"
+recipe = "packages/corral-v5"
 ref = "main"
 
 [raidzerolib]
