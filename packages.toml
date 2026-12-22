@@ -64,6 +64,11 @@ git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/fmt-v5"
 ref = "main"
 
+[pixi-v5]
+git = "https://github.com/RaidZeroLib/cli.git"
+recipe = "recipe"
+ref = "latest-tag"
+
 [raidzerolib]
 git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
 recipe = "recipe"
