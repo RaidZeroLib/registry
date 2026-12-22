@@ -59,6 +59,11 @@ git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/corral-v5"
 ref = "main"
 
+[fmt-v5]
+git = "https://github.com/RaidZeroLib/third-party.git"
+recipe = "packages/fmt-v5"
+ref = "main"
+
 [raidzerolib]
 git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
 recipe = "recipe"
