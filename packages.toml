@@ -34,11 +34,11 @@ git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-patch"
 
 [pros]
-git = "https://github.com/RaidZeroLib/platform.git"
+git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/pros"
 
 [v5-platform-mutex.pros]
-git = "https://github.com/RaidZeroLib/platform.git"
+git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/pros"
 
 [rz-au]

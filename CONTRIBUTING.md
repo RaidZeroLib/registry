@@ -13,7 +13,7 @@ Use `[package.build]` to register specific builds of a shared package. This exam
 
 ```toml
 [v5-platform-mutex.pros]
-git = "https://github.com/RaidZeroLib/platform.git"
+git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/pros"
 ```
 
