@@ -9,6 +9,14 @@ recipe = "recipe"  # Folder containing recipe.yaml
 # branch = "main"  # Optional
 ```
 
+Use `[package.build]` to register specific builds of a shared package. This example registers `pros_<number>` builds.
+
+```toml
+[v5-platform-mutex.pros]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/pros"
+```
+
 ## Publishing updates
 
 After merge, the registry checks the branch hourly.

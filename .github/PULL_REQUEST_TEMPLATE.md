@@ -4,4 +4,4 @@
 
 - [ ] I can push to the source repository.
 - [ ] The repository has a license.
-- [ ] The package name isn't already used by another project.
+- [ ] The package name or build identifier is available.
