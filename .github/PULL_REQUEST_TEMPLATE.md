@@ -1,6 +1,7 @@
-**Package:**
-**Repository:**
+## Summary
 
-- [ ] I can push to this repository
-- [ ] The repository has a license
-- [ ] The name isn't already used by another project
+## New package registration (if applicable)
+
+- [ ] I can push to the source repository.
+- [ ] The repository has a license.
+- [ ] The package name isn't already used by another project.

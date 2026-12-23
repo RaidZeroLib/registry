@@ -1,30 +1,25 @@
 # Publishing a package
 
-Open a pull request adding your package to `packages.toml`:
+Open a pull request adding one entry to [packages.toml](packages.toml) for each package your recipe produces.
 
 ```toml
 [my-library]
 git = "https://github.com/you/my-library.git"
-recipe = "recipe"      # folder with recipe.yaml
-ref = "latest-tag"     # or a branch, such as "main"
+recipe = "recipe"  # Folder containing recipe.yaml
+# branch = "main"  # Optional
 ```
 
-The pull request builds your package without uploading it. A maintainer checks that you own the repository, that the
-name isn't another project's, and that the repository has a license.
+## Publishing updates
 
-After merge, the registry checks for updates hourly.
+After merge, the registry checks the branch hourly.
 
-- With `ref = "latest-tag"`, the latest release goes to both channels. Beta also gets the latest prerelease
-  if it is newer than the release or no release exists yet. Tags must match the package version with a leading
-  `v` (e.g. `v1.2.0`, `v1.3.0a1`, `v1.3.0b2`, `v1.3.0rc1`).
-- With a branch such as `ref = "main"`, each new version or build goes to the main channel.
-
-Open another pull request only to add, remove, or change a package registration.
+- For a new release, bump the recipe version. For a packaging fix, increment the build number.
+- Stable versions go to the main channel. Prereleases such as `1.3.0b1` and `1.3.0rc1` go only to beta.
+- A recipe can use beta dependencies only when all its outputs are prereleases.
 
 ## Trying prereleases
 
-With Pixi 0.86 or newer, replace the main channel with the [beta channel](https://prefix.dev/channels/ryan4253/raidzerolib-beta)
-in `pixi.toml` and run `pixi update`.
+With Pixi 0.86 or newer, switch to the beta channel in `pixi.toml` and run `pixi update`.
 
 ```toml
 [workspace]
