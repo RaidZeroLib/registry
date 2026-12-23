@@ -3,6 +3,7 @@
 # git:    URL of the git repository
 # recipe: folder with the recipe.yaml, relative to the repository
 # branch: optional branch to publish from (defaults to main)
+# [package] owns all builds. [package.build] owns build_<number>.
 
 [v5-sysroot]
 git = "https://github.com/RaidZeroLib/platform.git"
@@ -12,7 +13,7 @@ recipe = "packages/v5-sysroot"
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
 
-[v5-toolchain-mutex]
+[v5-toolchain-mutex.gcc]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
 
@@ -36,7 +37,7 @@ recipe = "packages/v5-patch"
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/pros"
 
-[v5-platform-mutex]
+[v5-platform-mutex.pros]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/pros"
 

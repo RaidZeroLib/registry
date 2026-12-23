@@ -1,6 +1,6 @@
 """Builds the packages in packages.toml that the channel does not have yet and, with --upload, uploads them.
 
-A repository may only publish the names registered to it, so it cannot replace another repository's packages.
+A repository branch may only publish its registered package names and build identifiers.
 """
 
 import argparse
@@ -32,7 +32,15 @@ class Source:
 
     git: str
     branch: str
-    recipes: dict[str, str] = field(default_factory=dict)  # package name -> recipe folder
+    recipes: list[str] = field(default_factory=list)
+    builds: set[tuple[str, str | None]] = field(default_factory=set)
+
+    def check_build(self, name: str, build: str) -> None:
+        if (name, None) in self.builds:
+            return
+        identifier, _, number = build.rpartition("_")
+        if not identifier or not number.isdecimal() or (name, identifier) not in self.builds:
+            raise PublishError(f"{name} build {build} is not registered to {self.name} at {self.branch}")
 
     @property
     def name(self) -> str:
@@ -41,22 +49,41 @@ class Source:
         return (url.netloc + url.path).removesuffix(".git").strip("/")
 
 
+def load_sources(path: Path) -> list[Source]:
+    # Build each branch together so its recipes can depend on one another.
+    sources: dict[tuple[str, str], Source] = {}
+    for name, package in tomllib.loads(path.read_text()).items():
+        if not isinstance(package, dict) or not package:
+            raise PublishError(f"expected [{name}] or [{name}.build] in {path}")
+        entries = {None: package} if isinstance(package.get("git"), str) else package
+        for identifier, entry in entries.items():
+            if (not isinstance(entry, dict) or not {"git", "recipe"} <= entry.keys() <= {"git", "recipe", "branch"}
+                    or not all(isinstance(value, str) for value in entry.values())):
+                raise PublishError(f"invalid registration for {name} in {path}")
+            key = (entry["git"], entry.get("branch", "main"))
+            source = sources.setdefault(key, Source(*key))
+            if entry["recipe"] not in source.recipes:
+                source.recipes.append(entry["recipe"])
+            source.builds.add((name, identifier))
+    return list(sources.values())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upload", action="store_true", help="upload the built packages to the channel")
     args = parser.parse_args()
 
-    # Packages from the same repository and branch are built together since they can depend on one another.
-    sources: dict[tuple[str, str], Source] = {}
-    for name, entry in tomllib.loads(Path("packages.toml").read_text()).items():
-        key = (entry["git"], entry.get("branch", "main"))
-        sources.setdefault(key, Source(*key)).recipes[name] = entry["recipe"]
+    try:
+        sources = load_sources(Path("packages.toml"))
+    except PublishError as error:
+        print(f"::error::{error}", file=sys.stderr)
+        return 1
 
     for folder in (CHECKOUTS, OUTPUT):
         shutil.rmtree(folder, ignore_errors=True)
 
     failed = []
-    for source in sources.values():
+    for source in sources:
         print(f"::group::{source.name} at {source.branch}", flush=True)
         try:
             publish(source, args.upload)
@@ -79,7 +106,7 @@ def publish(source: Source, upload: bool) -> None:
     # Only opt into beta dependencies when every output of a recipe is a prerelease.
     stable, beta = [], []
     build = ["rattler-build", "build", "--output-dir", output]
-    for recipe in dict.fromkeys(source.recipes.values()):
+    for recipe in source.recipes:
         path = checkout / recipe
         if not (path / "recipe.yaml").exists():
             print(f"::warning::{source.name} has no {recipe}/recipe.yaml at {source.branch} yet, skipping", flush=True)
@@ -87,6 +114,9 @@ def publish(source: Source, upload: bool) -> None:
 
         rendered = subprocess.check_output([*build, "--render-only", "--quiet", "--recipe", path])
         outputs = json.loads(rendered)
+        for item in outputs:
+            rendered_recipe = item["recipe"]
+            source.check_build(rendered_recipe["package"]["name"], rendered_recipe["build"]["string"])
         if outputs:
             prerelease = all(Version(item["recipe"]["package"]["version"]).is_prerelease for item in outputs)
             recipes = beta if prerelease else stable
@@ -102,9 +132,8 @@ def publish(source: Source, upload: bool) -> None:
     packages = {CHANNEL: [], BETA_CHANNEL: []}
     for subdir in SUBDIRS:
         for package in sorted((output / subdir).glob("*.conda")):
-            name, version, _ = package.stem.rsplit("-", 2)
-            if name not in source.recipes:
-                raise PublishError(f"built {name}, which is not registered to {source.name}")
+            name, version, build_string = package.stem.rsplit("-", 2)
+            source.check_build(name, build_string)
             channel = BETA_CHANNEL if Version(version).is_prerelease else CHANNEL
             packages[channel].append(package)
 
