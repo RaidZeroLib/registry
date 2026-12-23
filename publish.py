@@ -4,7 +4,7 @@ A repository may only publish the names registered to it, so it cannot replace a
 """
 
 import argparse
-import re
+import json
 import shutil
 import subprocess
 import sys
@@ -13,14 +13,13 @@ import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 
 CHANNEL = "ryan4253/raidzerolib"
 BETA_CHANNEL = "ryan4253/raidzerolib-beta"
 SUBDIRS = ["noarch", "linux-64"]
 CHECKOUTS = Path("checkouts")
 OUTPUT = Path("output")
-TAG = re.compile(r"v\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?")
 
 
 class PublishError(Exception):
@@ -29,10 +28,10 @@ class PublishError(Exception):
 
 @dataclass
 class Source:
-    """A git repository at a branch or "latest-tag", and the packages registered to it."""
+    """A repository branch and its registered packages."""
 
     git: str
-    ref: str
+    branch: str
     recipes: dict[str, str] = field(default_factory=dict)  # package name -> recipe folder
 
     @property
@@ -47,10 +46,10 @@ def main() -> int:
     parser.add_argument("--upload", action="store_true", help="upload the built packages to the channel")
     args = parser.parse_args()
 
-    # Packages from the same repository and ref are built together since they can depend on one another.
+    # Packages from the same repository and branch are built together since they can depend on one another.
     sources: dict[tuple[str, str], Source] = {}
     for name, entry in tomllib.loads(Path("packages.toml").read_text()).items():
-        key = (entry["git"], entry["ref"])
+        key = (entry["git"], entry.get("branch", "main"))
         sources.setdefault(key, Source(*key)).recipes[name] = entry["recipe"]
 
     for folder in (CHECKOUTS, OUTPUT):
@@ -58,10 +57,10 @@ def main() -> int:
 
     failed = []
     for source in sources.values():
-        print(f"::group::{source.name} at {source.ref}", flush=True)
+        print(f"::group::{source.name} at {source.branch}", flush=True)
         try:
             publish(source, args.upload)
-        except (PublishError, subprocess.CalledProcessError) as error:
+        except (PublishError, InvalidVersion, subprocess.CalledProcessError) as error:
             print(f"::error::{source.name}: {error}", flush=True)
             failed.append(source.name)
         print("::endgroup::", flush=True)
@@ -72,67 +71,51 @@ def main() -> int:
     return 0
 
 
-def latest_tags(url: str) -> list[str]:
-    """Select the latest release and any newer prerelease, preserving the exact Git tag spelling."""
-    command = ["git", "ls-remote", "--tags", "--refs", url, "v*"]
-    lines = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
-    tags = [line.split("refs/tags/", 1)[1] for line in lines]
-    ordered = sorted(filter(TAG.fullmatch, tags), key=Version, reverse=True)
-    release = next((tag for tag in ordered if not Version(tag).is_prerelease), None)
-    selected = [release] if release else []
-    if ordered and ordered[0] != release:
-        selected.append(ordered[0])
-    return selected
-
-
 def publish(source: Source, upload: bool) -> None:
-    tagged = source.ref == "latest-tag"
-    refs = latest_tags(source.git) if tagged else [source.ref]
-    if not refs:
-        print(f"{source.name} has no supported version tag yet, nothing to publish")
+    checkout = CHECKOUTS / source.name / source.branch
+    output = OUTPUT / source.name / source.branch
+    subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", source.branch, source.git, checkout], check=True)
 
-    for ref in refs:
-        prerelease = tagged and Version(ref).is_prerelease
-        destinations = [BETA_CHANNEL] if tagged else []
-        if not prerelease:
-            destinations.append(CHANNEL)
-        print(f"{source.name} at {ref}, for {', '.join(destinations)}", flush=True)
-        checkout = CHECKOUTS / source.name / ref
-        output = OUTPUT / source.name / ref
-        subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", ref, source.git, checkout], check=True)
-
-        recipes = []
-        for recipe in dict.fromkeys(source.recipes.values()):
-            if (checkout / recipe / "recipe.yaml").exists():
-                recipes += ["--recipe", checkout / recipe]
-            else:
-                print(f"::warning::{source.name} has no {recipe}/recipe.yaml at {ref} yet, skipping", flush=True)
-
-        if not recipes:
+    # Only opt into beta dependencies when every output of a recipe is a prerelease.
+    stable, beta = [], []
+    build = ["rattler-build", "build", "--output-dir", output]
+    for recipe in dict.fromkeys(source.recipes.values()):
+        path = checkout / recipe
+        if not (path / "recipe.yaml").exists():
+            print(f"::warning::{source.name} has no {recipe}/recipe.yaml at {source.branch} yet, skipping", flush=True)
             continue
 
-        command = ["rattler-build", "build", "--output-dir", output, "--skip-existing", "all", *recipes]
-        if prerelease:
-            command.extend(["-c", f"https://prefix.dev/{BETA_CHANNEL}"])
-        command.extend(["-c", f"https://prefix.dev/{CHANNEL}", "-c", "conda-forge", "--channel-priority", "disabled"])
-        subprocess.run(command, check=True)
+        rendered = subprocess.check_output([*build, "--render-only", "--quiet", "--recipe", path])
+        outputs = json.loads(rendered)
+        if outputs:
+            prerelease = all(Version(item["recipe"]["package"]["version"]).is_prerelease for item in outputs)
+            recipes = beta if prerelease else stable
+            recipes.extend(["--recipe", path])
 
-        packages = sorted(path for subdir in SUBDIRS for path in (output / subdir).glob("*.conda"))
-        for package in packages:
-            name, version, _ = package.name.removesuffix(".conda").rsplit("-", 2)
+    channels = ["-c", f"https://prefix.dev/{CHANNEL}", "-c", "conda-forge", "--channel-priority", "disabled"]
+    if stable:
+        subprocess.run([*build, "--skip-existing", "all", *stable, *channels], check=True)
+    if beta:
+        subprocess.run([*build, "--skip-existing", "all", *beta, "-c", f"https://prefix.dev/{BETA_CHANNEL}",
+                        *channels], check=True)
+
+    packages = {CHANNEL: [], BETA_CHANNEL: []}
+    for subdir in SUBDIRS:
+        for package in sorted((output / subdir).glob("*.conda")):
+            name, version, _ = package.stem.rsplit("-", 2)
             if name not in source.recipes:
                 raise PublishError(f"built {name}, which is not registered to {source.name}")
-            if tagged and ref != f"v{version}":
-                raise PublishError(f"tag {ref} does not match {name} version {version}")
+            channel = BETA_CHANNEL if Version(version).is_prerelease else CHANNEL
+            packages[channel].append(package)
 
-        if not packages:
-            print("the channel has every package already")
-        elif upload:
-            for channel in destinations:
-                command = ["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *packages]
-                subprocess.run(command, check=True)
+    for channel, files in packages.items():
+        if not files:
+            continue
+        if upload:
+            command = ["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *files]
+            subprocess.run(command, check=True)
         else:
-            print("would upload:", *(package.name for package in packages))
+            print(f"would upload to {channel}:", *(file.name for file in files))
 
 
 if __name__ == "__main__":

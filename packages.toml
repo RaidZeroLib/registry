@@ -2,79 +2,64 @@
 #
 # git:    URL of the git repository
 # recipe: folder with the recipe.yaml, relative to the repository
-# ref:    a branch to publish from, or "latest-tag" for the newest v* tag (which must match the package version)
+# branch: optional branch to publish from (defaults to main)
 
 [v5-sysroot]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-sysroot"
-ref = "main"
 
 [v5-gcc]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
-ref = "main"
 
 [v5-toolchain-mutex]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
-ref = "main"
 
 [v5-sdk]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-sdk"
-ref = "main"
 
 [v5-cmake]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-cmake"
-ref = "main"
 
 [v5-templates]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-templates"
-ref = "main"
 
 [v5-patch]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-patch"
-ref = "main"
 
 [pros]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/pros"
-ref = "main"
 
 [v5-platform-mutex]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/pros"
-ref = "main"
 
 [rz-au]
 git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/rz-au"
-ref = "main"
 
 [corral-v5]
 git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/corral-v5"
-ref = "main"
 
 [fmt-v5]
 git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/fmt-v5"
-ref = "main"
 
 [pixi-v5]
 git = "https://github.com/RaidZeroLib/cli.git"
 recipe = "recipe"
-ref = "latest-tag"
 
 [raidzerolib]
 git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
 recipe = "recipe"
-ref = "latest-tag"
 
 [raidzerolib-pros]
 git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
 recipe = "recipe"
-ref = "latest-tag"
