@@ -53,6 +53,14 @@ recipe = "packages/corral-v5"
 git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/fmt-v5"
 
+[v5gdb]
+git = "https://github.com/RaidZeroLib/third-party.git"
+recipe = "packages/v5gdb"
+
+[v5gdb-cli]
+git = "https://github.com/RaidZeroLib/third-party.git"
+recipe = "packages/v5gdb"
+
 [pixi-v5]
 git = "https://github.com/RaidZeroLib/cli.git"
 recipe = "recipe"
