@@ -11,6 +11,7 @@ import sys
 import tomllib
 import urllib.parse
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
@@ -92,6 +93,8 @@ def main() -> int:
             failed.append(source.name)
         print("::endgroup::", flush=True)
 
+    sync_beta(args.upload)
+
     if failed:
         print(f"failed: {', '.join(failed)}", file=sys.stderr)
         return 1
@@ -138,13 +141,51 @@ def publish(source: Source, upload: bool) -> None:
             packages[channel].append(package)
 
     for channel, files in packages.items():
-        if not files:
-            continue
-        if upload:
-            command = ["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *files]
-            subprocess.run(command, check=True)
-        else:
-            print(f"would upload to {channel}:", *(file.name for file in files))
+        send(channel, files, upload)
+
+
+def sync_beta(upload: bool) -> None:
+    """Copy main's builds of every package that has a beta.
+
+    Pixi only considers the first channel that has a package, so a beta would otherwise hide all its stable builds.
+    """
+    beta = list_builds(BETA_CHANNEL)
+    names = {build["name"] for build in beta}
+    existing = {build["fn"] for build in beta}
+
+    files = []
+    for build in list_builds(CHANNEL):
+        if build["name"] in names and build["fn"] not in existing:
+            path = OUTPUT / "beta" / build["subdir"] / build["fn"]
+            subprocess.run(["curl", "-fsSL", "--create-dirs", "-o", path, build["url"]], check=True)
+            files.append(path)
+    send(BETA_CHANNEL, files, upload)
+
+
+def list_builds(channel: str) -> list[dict]:
+    """List every build in a channel such as "ryan4253/raidzerolib", leaving out the channels it falls back to.
+
+    Each build is a repodata record from Pixi. The fields used here are:
+        name:   package name, such as "pros"
+        fn:     file name, such as "pros-4.2.3-h4616a5c_2.conda"
+        subdir: platform folder, such as "noarch"
+        url:    download link
+    """
+    url = f"https://prefix.dev/{channel}"
+    by_platform = json.loads(subprocess.check_output(["pixi", "search", "*", "--channel", url, "--json"]))
+    builds = chain.from_iterable(by_platform.values())
+    # Pixi also returns builds from the channels this one falls back to, so keep only its own.
+    return [build for build in builds if build["url"].startswith(f"{url}/")]
+
+
+def send(channel: str, files: list[Path], upload: bool) -> None:
+    if not files:
+        return
+    if upload:
+        command = ["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *files]
+        subprocess.run(command, check=True)
+    else:
+        print(f"would upload to {channel}:", *(file.name for file in files))
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ After merge, the registry checks the branch hourly.
 
 - For a new release, bump the recipe version. For a packaging fix, increment the build number.
 - Stable versions go to the main channel. Prereleases such as `1.3.0b1` and `1.3.0rc1` go only to beta.
+- Once a package has a beta, all its stable builds are copied to beta too. New ones may take until the next hourly run.
 - A recipe can use beta dependencies only when all its outputs are prereleases.
 
 ## Trying prereleases
