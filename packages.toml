@@ -62,8 +62,8 @@ git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/v5gdb"
 
 [pixi-v5]
-git = "https://github.com/RaidZeroLib/cli.git"
-recipe = "recipe"
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/pixi-v5"
 
 [raidzerolib]
 git = "https://github.com/RaidZeroLib/RaidZeroLib.git"
