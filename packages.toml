@@ -17,6 +17,18 @@ recipe = "packages/v5-gcc"
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-gcc"
 
+[v5-host-gcc]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/v5-host-gcc"
+
+[v5-host-toolchain-mutex.gcc]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/v5-host-gcc"
+
+[v5-gtest]
+git = "https://github.com/RaidZeroLib/platform.git"
+recipe = "packages/v5-gtest"
+
 [v5-sdk]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-sdk"
@@ -32,6 +44,10 @@ recipe = "packages/v5-templates"
 [v5-patch]
 git = "https://github.com/RaidZeroLib/platform.git"
 recipe = "packages/v5-patch"
+
+[gtest-mingw]
+git = "https://github.com/RaidZeroLib/third-party.git"
+recipe = "packages/gtest-mingw"
 
 [pros]
 git = "https://github.com/RaidZeroLib/third-party.git"
