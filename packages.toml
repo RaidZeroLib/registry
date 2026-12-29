@@ -57,9 +57,9 @@ recipe = "packages/pros"
 git = "https://github.com/RaidZeroLib/third-party.git"
 recipe = "packages/pros"
 
-[rz-au]
+[au-v5]
 git = "https://github.com/RaidZeroLib/third-party.git"
-recipe = "packages/rz-au"
+recipe = "packages/au-v5"
 
 [corral-v5]
 git = "https://github.com/RaidZeroLib/third-party.git"
