@@ -11,22 +11,50 @@ on:
 concurrency:
   group: ${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
 
+permissions:
+  contents: read
+
 jobs:
   check:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: prefix-dev/setup-pixi@v0.11.3
-      - run: pixi run publish
+    uses: ./.github/workflows/publish-round.yml
 
-  publish:
+  round1:
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
+    permissions: &publish
       contents: read
       id-token: write # trusted publishing to prefix.dev
-    steps:
-      - uses: actions/checkout@v7
-      - uses: prefix-dev/setup-pixi@v0.11.3
-      - run: pixi run publish --upload
+    uses: ./.github/workflows/publish-round.yml
+
+  round2:
+    needs: round1
+    if: needs.round1.outputs.retry != ''
+    permissions: *publish
+    uses: ./.github/workflows/publish-round.yml
+    with:
+      runners: ${{ needs.round1.outputs.retry }}
+
+  round3:
+    needs: round2
+    if: needs.round2.outputs.retry != ''
+    permissions: *publish
+    uses: ./.github/workflows/publish-round.yml
+    with:
+      runners: ${{ needs.round2.outputs.retry }}
+
+  round4:
+    needs: round3
+    if: needs.round3.outputs.retry != ''
+    permissions: *publish
+    uses: ./.github/workflows/publish-round.yml
+    with:
+      runners: ${{ needs.round3.outputs.retry }}
+
+  round5:
+    needs: round4
+    if: needs.round4.outputs.retry != ''
+    permissions: *publish
+    uses: ./.github/workflows/publish-round.yml
+    with:
+      runners: ${{ needs.round4.outputs.retry }}
+      final: true

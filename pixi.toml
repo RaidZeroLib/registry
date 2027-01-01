@@ -1,11 +1,11 @@
 [workspace]
 name = "registry"
 channels = ["conda-forge"]
-platforms = ["linux-64"]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64", "win-64"]
 
 [dependencies]
 python = ">=3.11"
-rattler-build = ">=0.81,<0.82"
+rattler-build = "*"
 packaging = ">=23"
 
 [tasks]

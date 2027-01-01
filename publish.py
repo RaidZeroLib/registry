@@ -5,6 +5,7 @@ A repository branch may only publish its registered package names and build iden
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from packaging.version import InvalidVersion, Version
 
 CHANNEL = "ryan4253/raidzerolib"
 BETA_CHANNEL = "ryan4253/raidzerolib-beta"
-SUBDIRS = ["noarch", "linux-64"]
+NOARCH_BUILD_PLATFORM = "linux-64"
 CHECKOUTS = Path("checkouts")
 OUTPUT = Path("output")
 
@@ -83,17 +84,22 @@ def main() -> int:
     for folder in (CHECKOUTS, OUTPUT):
         shutil.rmtree(folder, ignore_errors=True)
 
+    platform = json.loads(subprocess.check_output(["pixi", "info", "--json"]))["platform"]
+    subdirs = [platform]
+    if platform == NOARCH_BUILD_PLATFORM:
+        subdirs.append("noarch")
+
     failed = []
     for source in sources:
         print(f"::group::{source.name} at {source.branch}", flush=True)
         try:
-            publish(source, args.upload)
+            publish(source, subdirs, args.upload)
         except (PublishError, InvalidVersion, subprocess.CalledProcessError) as error:
             print(f"::error::{source.name}: {error}", flush=True)
             failed.append(source.name)
         print("::endgroup::", flush=True)
 
-    sync_beta(args.upload)
+    sync_beta(subdirs, args.upload)
 
     if failed:
         print(f"failed: {', '.join(failed)}", file=sys.stderr)
@@ -101,14 +107,14 @@ def main() -> int:
     return 0
 
 
-def publish(source: Source, upload: bool) -> None:
+def publish(source: Source, subdirs: list[str], upload: bool) -> None:
     checkout = CHECKOUTS / source.name / source.branch
     output = OUTPUT / source.name / source.branch
     subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", source.branch, source.git, checkout], check=True)
 
     # Only opt into beta dependencies when every output of a recipe is a prerelease.
     stable, beta = [], []
-    build = ["rattler-build", "build", "--output-dir", output]
+    build = ["rattler-build", "build", "--output-dir", output, "--noarch-build-platform", NOARCH_BUILD_PLATFORM]
     for recipe in source.recipes:
         path = checkout / recipe
         if not (path / "recipe.yaml").exists():
@@ -133,7 +139,7 @@ def publish(source: Source, upload: bool) -> None:
                         *channels], check=True)
 
     packages = {CHANNEL: [], BETA_CHANNEL: []}
-    for subdir in SUBDIRS:
+    for subdir in subdirs:
         for package in sorted((output / subdir).glob("*.conda")):
             name, version, build_string = package.stem.rsplit("-", 2)
             source.check_build(name, build_string)
@@ -144,18 +150,20 @@ def publish(source: Source, upload: bool) -> None:
         send(channel, files, upload)
 
 
-def sync_beta(upload: bool) -> None:
+def sync_beta(subdirs: list[str], upload: bool) -> None:
     """Copy main's builds of every package that has a beta.
 
     Pixi only considers the first channel that has a package, so a beta would otherwise hide all its stable builds.
     """
     beta = list_builds(BETA_CHANNEL)
     names = {build["name"] for build in beta}
-    existing = {build["fn"] for build in beta}
+    existing = {(build["subdir"], build["fn"]) for build in beta}
 
     files = []
     for build in list_builds(CHANNEL):
-        if build["name"] in names and build["fn"] not in existing:
+        if build["subdir"] not in subdirs:
+            continue
+        if build["name"] in names and (build["subdir"], build["fn"]) not in existing:
             path = OUTPUT / "beta" / build["subdir"] / build["fn"]
             subprocess.run(["curl", "-fsSL", "--create-dirs", "-o", path, build["url"]], check=True)
             files.append(path)
@@ -181,11 +189,19 @@ def list_builds(channel: str) -> list[dict]:
 def send(channel: str, files: list[Path], upload: bool) -> None:
     if not files:
         return
-    if upload:
-        command = ["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *files]
-        subprocess.run(command, check=True)
-    else:
+    if not upload:
         print(f"would upload to {channel}:", *(file.name for file in files))
+        return
+
+    # A successful --skip-existing invocation alone doesn't imply progress.
+    existing = {(build["subdir"], build["fn"]) for build in list_builds(channel)}
+    pending = [file for file in files if (file.parent.name, file.name) not in existing]
+    if not pending:
+        return
+    subprocess.run(["rattler-build", "upload", "prefix", "--channel", channel, "--skip-existing", *pending], check=True)
+    if output := os.getenv("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as stream:
+            print("published=true", file=stream)
 
 
 if __name__ == "__main__":

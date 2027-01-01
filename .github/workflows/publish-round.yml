@@ -1,0 +1,79 @@
+name: Publish round
+
+on:
+  workflow_call:
+    inputs:
+      runners:
+        type: string
+        default: '["ubuntu-latest", "ubuntu-24.04-arm", "macos-15", "windows-latest"]'
+      final:
+        type: boolean
+        default: false
+    outputs:
+      retry:
+        value: ${{ jobs.summary.outputs.retry }}
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.runners) }}
+    runs-on: ${{ matrix.runner }}
+    # Each matrix job sets only its own output so completion order doesn't matter.
+    outputs:
+      ubuntu-latest: ${{ steps.result.outputs.ubuntu-latest }}
+      ubuntu-24.04-arm: ${{ steps.result.outputs['ubuntu-24.04-arm'] }}
+      macos-15: ${{ steps.result.outputs.macos-15 }}
+      windows-latest: ${{ steps.result.outputs.windows-latest }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+      - if: github.event_name == 'pull_request'
+        run: pixi run publish
+      - if: github.event_name != 'pull_request'
+        id: publish
+        continue-on-error: true
+        run: pixi run publish --upload
+      - if: github.event_name != 'pull_request'
+        id: result
+        shell: bash
+        env:
+          LABEL: ${{ matrix.runner }}
+          OUTCOME: ${{ steps.publish.outcome }}
+          PUBLISHED: ${{ steps.publish.outputs.published }}
+        run: echo "$LABEL=$OUTCOME:$PUBLISHED" >> "$GITHUB_OUTPUT"
+
+  summary:
+    if: github.event_name != 'pull_request'
+    needs: native
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+    steps:
+      - id: decide
+        shell: python
+        env:
+          RUNNERS: ${{ inputs.runners }}
+          RESULTS: ${{ toJSON(needs.native.outputs) }}
+          FINAL: ${{ inputs.final }}
+        run: |
+          import json
+          import os
+          import sys
+
+          results = json.loads(os.environ["RESULTS"])
+          failed = [runner for runner in json.loads(os.environ["RUNNERS"])
+                    if not results.get(runner, "").startswith("success:")]
+          if not failed:
+              sys.exit(0)
+
+          print("Failed runners:", ", ".join(failed))
+          if os.environ["FINAL"] == "true":
+              sys.exit("Reached the five-round publishing limit.")
+          if not any(result.endswith(":true") for result in results.values()):
+              sys.exit("No new packages published this round.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("retry=" + json.dumps(failed), file=output)
